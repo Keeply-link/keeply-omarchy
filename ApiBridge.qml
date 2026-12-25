@@ -136,16 +136,4 @@ QtObject {
     const params = "?page=" + page + "&limit=" + limit + "&sort=" + sort;
     root.request("GET", "/bookmarks" + params, token, null, callback);
   }
-
-  function fetchFolders(token, callback) {
-    root.request("GET", "/folders", token, null, callback);
-  }
-
-  function fetchTags(token, callback) {
-    root.request("GET", "/tags", token, null, callback);
-  }
-
-  function fetchSidebarData(token, callback) {
-    root.request("GET", "/bookmarks/sidebar-data", token, null, callback);
-  }
 }

@@ -12,7 +12,6 @@ var MAX_RESULTS = 200;
 var MAX_TAGS_PER_BOOKMARK = 20;
 var MAX_TITLE_LENGTH = 500;
 var MAX_URL_LENGTH = 2048;
-var MAX_TEXT_FIELD_LENGTH = 1000;
 var MAX_FOLDER_NAME_LENGTH = 200;
 var MAX_TAG_NAME_LENGTH = 100;
 
@@ -42,16 +41,11 @@ function bookmarkToRow(bookmark) {
   }
 
   return {
-    id: bookmark.id || "",
     title: capString(bookmark.title, MAX_TITLE_LENGTH),
     url: url,
     domain: domain,
-    description: capString(bookmark.description, MAX_TEXT_FIELD_LENGTH),
-    note: capString(bookmark.note, MAX_TEXT_FIELD_LENGTH),
-    imageUrl: capString(bookmark.imageUrl, MAX_URL_LENGTH),
     folderName: folderName,
     tagNames: tagNames,
-    createdAt: bookmark.createdAt || "",
   };
 }
 
@@ -76,36 +70,5 @@ function getDomain(url) {
     return match ? match[1] : url;
   } catch (e) {
     return url;
-  }
-}
-
-function formatUrl(url) {
-  if (url.length > 60) {
-    return url.substring(0, 57) + "...";
-  }
-  return url;
-}
-
-function tagsToString(tagNames) {
-  if (!tagNames || tagNames.length === 0) return "";
-  return tagNames.join(", ");
-}
-
-function formatDate(dateStr) {
-  if (!dateStr) return "";
-  try {
-    var date = new Date(dateStr);
-    var now = new Date();
-    var diff = now - date;
-    var days = Math.floor(diff / (1000 * 60 * 60 * 24));
-
-    if (days === 0) return "Today";
-    if (days === 1) return "Yesterday";
-    if (days < 7) return days + " days ago";
-    if (days < 30) return Math.floor(days / 7) + "w ago";
-    if (days < 365) return Math.floor(days / 30) + "mo ago";
-    return Math.floor(days / 365) + "y ago";
-  } catch (e) {
-    return "";
   }
 }

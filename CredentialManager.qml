@@ -5,7 +5,6 @@ QtObject {
   id: root
 
   property string token: ""
-  property bool ready: false
 
   readonly property string schema: "io.github.rolfkoenders.keeply"
 
@@ -65,7 +64,6 @@ QtObject {
       if (running) return;
       if (lookupProcess.overflowed) {
         root.token = "";
-        root.ready = true;
         root.error("Stored credential is invalid");
       } else {
         var val = lookupProcess.buf.trim();
@@ -75,7 +73,6 @@ QtObject {
         } else {
           root.token = "";
         }
-        root.ready = true;
       }
     }
   }

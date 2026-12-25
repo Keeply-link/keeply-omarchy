@@ -15,7 +15,6 @@ import base64
 import html
 import http.server
 import json
-import os
 import secrets
 import socket
 import socketserver
@@ -24,7 +23,6 @@ import sys
 import urllib.parse
 import urllib.request
 import threading
-import signal
 
 OAUTH_AUTHORIZE_URL = "https://app.keeply.tools/oauth/authorize"
 OAUTH_TOKEN_URL = "https://api.keeply.tools/oauth/token"
