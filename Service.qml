@@ -135,6 +135,8 @@ QtObject {
     root.query = q;
 
     if (q.length === 0) {
+      // The reply to a running search is ignored from here on, so it won't reset this.
+      root.loading = false;
       root.searchResults = [];
       root.currentResults = root.recentBookmarks;
       return;
