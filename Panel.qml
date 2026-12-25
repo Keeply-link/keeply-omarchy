@@ -295,7 +295,7 @@ Panel {
           }
 
           Text {
-            visible: root.service && root.service.currentResults.length === 0 && !root.service.loading && root.service.query.length > 0
+            visible: root.service && root.service.currentResults.length === 0 && !root.service.loading && root.service.errorMessage.length === 0 && root.service.query.length > 0
             text: "No bookmarks found"
             font.family: root.family
             font.pixelSize: Style.font.caption

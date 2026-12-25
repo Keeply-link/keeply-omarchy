@@ -137,6 +137,7 @@ QtObject {
     if (q.length === 0) {
       // The reply to a running search is ignored from here on, so it won't reset this.
       root.loading = false;
+      root.errorMessage = "";
       root.searchResults = [];
       root.currentResults = root.recentBookmarks;
       return;
@@ -150,9 +151,11 @@ QtObject {
       root.loading = false;
       if (result && result.hits) {
         var rows = Model.bookmarksToRows(result.hits);
+        root.errorMessage = "";
         root.searchResults = rows;
         root.currentResults = rows;
       } else {
+        root.errorMessage = err || "Could not search your bookmarks.";
         root.searchResults = [];
         root.currentResults = [];
       }
