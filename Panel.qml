@@ -272,16 +272,11 @@ Panel {
                   required property int index
 
                   width: resultColumn.width
-                  bookmarkId: modelData.id
                   bookmarkTitle: modelData.title
                   bookmarkUrl: modelData.url
                   bookmarkDomain: modelData.domain
-                  bookmarkDescription: modelData.description
-                  bookmarkNote: modelData.note
-                  bookmarkImageUrl: modelData.imageUrl
                   bookmarkFolderName: modelData.folderName
                   bookmarkTagNames: modelData.tagNames
-                  bookmarkCreatedAt: modelData.createdAt
                   bar: root.bar
                   hasCursor: index === root.cursorIndex
                   onCursorRequested: root.setCursor(index)

@@ -4,7 +4,6 @@
 import hashlib
 import base64
 import os
-import secrets
 import socketserver
 import threading
 import urllib.error
@@ -22,17 +21,9 @@ keeply_auth = module_from_spec(_spec)
 _loader.exec_module(keeply_auth)
 
 
-def generate_pkce_pair():
-    """Generate PKCE code_verifier and code_challenge (S256)."""
-    code_verifier = secrets.token_urlsafe(32)[:128]
-    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
-    code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-    return code_verifier, code_challenge
-
-
 def test_pkce_generation():
     """Test that PKCE generation produces valid verifier and challenge."""
-    code_verifier, code_challenge = generate_pkce_pair()
+    code_verifier, code_challenge = keeply_auth.generate_pkce_pair()
 
     # Verifier should be a valid string
     assert isinstance(code_verifier, str)
@@ -52,7 +43,7 @@ def test_pkce_generation():
 def test_pkce_deterministic():
     """Test that PKCE challenge is deterministic from verifier."""
     for _ in range(10):
-        verifier, challenge = generate_pkce_pair()
+        verifier, challenge = keeply_auth.generate_pkce_pair()
         digest = hashlib.sha256(verifier.encode("ascii")).digest()
         expected = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
         assert challenge == expected

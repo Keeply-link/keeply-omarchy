@@ -61,18 +61,6 @@ function run_bookmark_to_row_caps_url() {
   check("url is capped at MAX_URL_LENGTH", row.url.length === Model.MAX_URL_LENGTH);
 }
 
-function run_bookmark_to_row_caps_description_and_note() {
-  const Model = loadModel();
-  const row = Model.bookmarkToRow({
-    title: "t",
-    url: "https://example.com",
-    description: "d".repeat(5000),
-    note: "n".repeat(5000),
-  });
-  check("description is capped", row.description.length === Model.MAX_TEXT_FIELD_LENGTH);
-  check("note is capped", row.note.length === Model.MAX_TEXT_FIELD_LENGTH);
-}
-
 function run_bookmark_to_row_caps_folder_name() {
   const Model = loadModel();
   const row = Model.bookmarkToRow({
@@ -140,7 +128,6 @@ run_cap_string_truncates_long_values();
 run_cap_string_handles_missing_values();
 run_bookmark_to_row_caps_title();
 run_bookmark_to_row_caps_url();
-run_bookmark_to_row_caps_description_and_note();
 run_bookmark_to_row_caps_folder_name();
 run_bookmark_to_row_caps_tag_count();
 run_bookmark_to_row_caps_each_tag_name_length();

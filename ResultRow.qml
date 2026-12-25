@@ -7,16 +7,11 @@ CursorSurface {
 
   property var bar: null
 
-  required property string bookmarkId
   required property string bookmarkTitle
   required property string bookmarkUrl
   required property string bookmarkDomain
-  required property string bookmarkDescription
-  required property string bookmarkNote
-  required property string bookmarkImageUrl
   required property string bookmarkFolderName
   required property var bookmarkTagNames
-  required property string bookmarkCreatedAt
 
   signal openRequested(string url)
   signal cursorRequested()

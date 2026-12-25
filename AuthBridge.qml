@@ -43,15 +43,6 @@ QtObject {
     }
   }
 
-  function cancel() {
-    if (authProcess.running) {
-      authProcess.signal(2); // SIGINT
-    }
-    running = false;
-    error = "Cancelled";
-    failed(error);
-  }
-
   // Bounds what a runaway or hostile helper process can make this
   // long-lived shell process hold in memory, independent of whatever the
   // script itself does. Terminates the process on overflow rather than

@@ -13,8 +13,9 @@ keeply-omarchy/
 ├── CredentialManager.qml   # secret-tool wrapper for token storage
 ├── AuthBridge.qml          # Python process lifecycle for OAuth
 ├── ResultRow.qml           # Bookmark search result row
-├── ApiClient.js            # Pure JS: XMLHttpRequest API helpers
+├── ApiBridge.qml           # One bin/keeply-api process per API call
 ├── Model.js                # Pure JS: bookmark display logic
+├── bin/keeply-api          # Python helper: one capped HTTP request
 ├── bin/keeply-auth         # Python OAuth helper (PKCE + local callback server)
 └── tests/
 ```
@@ -26,7 +27,7 @@ keeply-omarchy/
 - **Settings.qml**: Overlay for login/logout UI.
 - **CredentialManager.qml**: Wraps `secret-tool` for secure token storage in system keyring.
 - **AuthBridge.qml**: Manages `bin/keeply-auth` Python process for OAuth PKCE flow.
-- **ApiClient.js**: Pure JavaScript module for REST API calls to `https://api.keeply.tools`.
+- **ApiBridge.qml**: Runs `bin/keeply-api` for each REST API call to `https://api.keeply.tools`.
 - **Model.js**: Pure JavaScript module for bookmark data transformation.
 
 ## Authentication Flow
@@ -49,9 +50,6 @@ Base URL: `https://api.keeply.tools`
 - `GET /users/me` - Verify token, get user info
 - `GET /search?q=<query>&page=<n>&limit=<n>` - Full-text search
 - `GET /bookmarks?page=<n>&limit=<n>&sort=<sort>` - List bookmarks
-- `GET /folders` - List folders
-- `GET /tags` - List tags
-- `GET /bookmarks/sidebar-data` - Folder/tag counts
 
 Auth header: `Authorization: ApiKey <token>`
 
@@ -75,7 +73,4 @@ node tests/test_*.js
 
 # Run Python tests
 python3 tests/test_*.py
-
-# Run QML style checks
-python3 tests/test_qml_style.py
 ```
