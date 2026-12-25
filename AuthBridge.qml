@@ -112,8 +112,8 @@ QtObject {
             if (result.accessToken) {
               root.token = result.accessToken;
               root.success(root.token);
-            } else if (result.error) {
-              root.error = result.error;
+            } else {
+              root.error = "Invalid response from auth helper";
               root.failed(root.error);
             }
           } catch (e) {

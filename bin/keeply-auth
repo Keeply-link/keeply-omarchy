@@ -186,7 +186,7 @@ def main():
             try:
                 subprocess.Popen(["open", auth_url])
             except FileNotFoundError:
-                print(json.dumps({"error": "Could not open browser"}), file=sys.stderr)
+                print("Could not open browser", file=sys.stderr)
                 sys.exit(1)
 
         # Set up timeout and wait for callback
@@ -208,15 +208,15 @@ def main():
 
     # Handle result
     if OAuthHandler.error:
-        print(json.dumps({"error": OAuthHandler.error}), file=sys.stderr)
+        print(OAuthHandler.error, file=sys.stderr)
         sys.exit(1)
 
     if not OAuthHandler.code:
-        print(json.dumps({"error": "No authorization code received"}), file=sys.stderr)
+        print("No authorization code received", file=sys.stderr)
         sys.exit(1)
 
     if not validate_state(OAuthHandler.state, state):
-        print(json.dumps({"error": "State mismatch"}), file=sys.stderr)
+        print("State mismatch", file=sys.stderr)
         sys.exit(1)
 
     # Get hostname for key naming
@@ -230,7 +230,7 @@ def main():
         result = exchange_code(OAuthHandler.code, code_verifier, hostname)
         print(json.dumps(result))
     except Exception as e:
-        print(json.dumps({"error": str(e)}), file=sys.stderr)
+        print(str(e), file=sys.stderr)
         sys.exit(1)
 
 
