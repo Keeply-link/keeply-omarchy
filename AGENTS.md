@@ -53,6 +53,10 @@ Base URL: `https://api.keeply.tools`
 
 Auth header: `Authorization: ApiKey <token>`
 
+## Plugin ID
+
+The plugin ID is `io.github.rolfkoenders.keeply-bookmarks`. The marketplace retired the old ID, `io.github.rolfkoenders.keeply`, for good. The keyring schema in `CredentialManager.qml` keeps that old name on purpose, so people who move over stay signed in.
+
 ## Coding Conventions
 
 - Use `Style` and `Commons.Color` tokens, never hardcoded colors. `Color` must be qualified (`import qs.Commons as Commons`): Qt 6.12 has its own `Color` type that shadows it

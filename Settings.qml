@@ -18,7 +18,7 @@ Item {
   // Not readonly: the shell's overlay loader assigns this directly after
   // mounting (`item.service = ...`), alongside `shell`/`manifest` above.
   // The binding here is just the fallback for whenever `shell` alone is set.
-  property var service: shell ? shell.serviceFor("io.github.rolfkoenders.keeply") : null
+  property var service: shell ? shell.serviceFor("io.github.rolfkoenders.keeply-bookmarks") : null
 
   property bool opened: false
 
