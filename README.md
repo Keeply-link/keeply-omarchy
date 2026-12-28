@@ -31,9 +31,18 @@ Or for local development:
 ```bash
 git clone https://github.com/Keeply-link/keeply-omarchy.git
 cd keeply-omarchy
-ln -sfn "$PWD" ~/.config/omarchy/plugins/io.github.rolfkoenders.keeply
+ln -sfn "$PWD" ~/.config/omarchy/plugins/io.github.rolfkoenders.keeply-bookmarks
 omarchy restart shell
-omarchy plugin enable io.github.rolfkoenders.keeply
+omarchy plugin enable io.github.rolfkoenders.keeply-bookmarks
+```
+
+### Moving from the old plugin ID
+
+The plugin ID is `io.github.rolfkoenders.keeply-bookmarks` since 0.3.0. If you installed an earlier version, remove that one first. You stay signed in.
+
+```bash
+omarchy plugin remove io.github.rolfkoenders.keeply
+omarchy plugin add https://github.com/Keeply-link/keeply-omarchy.git --enable
 ```
 
 ## Setup
@@ -48,13 +57,13 @@ omarchy plugin enable io.github.rolfkoenders.keeply
 The bar icon defaults to the right side of the bar. To move it:
 
 ```bash
-omarchy bar move io.github.rolfkoenders.keeply --section right
+omarchy bar move io.github.rolfkoenders.keeply-bookmarks --section right
 ```
 
 ## Remove
 
 ```bash
-omarchy plugin remove io.github.rolfkoenders.keeply
+omarchy plugin remove io.github.rolfkoenders.keeply-bookmarks
 ```
 
 This disconnects the plugin. Your saved token is removed from the system keyring on sign-out; if you remove the plugin while still signed in, clear it manually:

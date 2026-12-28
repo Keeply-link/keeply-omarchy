@@ -7,8 +7,8 @@ import qs.Commons as Commons
 Panel {
   id: root
 
-  moduleName: "io.github.rolfkoenders.keeply"
-  ipcTarget: "io.github.rolfkoenders.keeply"
+  moduleName: "io.github.rolfkoenders.keeply-bookmarks"
+  ipcTarget: "io.github.rolfkoenders.keeply-bookmarks"
 
   readonly property string icon: String.fromCodePoint(0xF02E)
   readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
@@ -17,7 +17,7 @@ Panel {
   // A binding, not Component.onCompleted: `bar` is still null when this
   // Panel is instantiated and only gets assigned once the host bar mounts
   // the widget, so it re-evaluates once that happens.
-  readonly property var service: bar ? bar.shell.serviceFor("io.github.rolfkoenders.keeply") : null
+  readonly property var service: bar ? bar.shell.serviceFor("io.github.rolfkoenders.keeply-bookmarks") : null
   property int cursorIndex: -1
 
   // The bar sizes this widget's slot from its implicit size, which a plain
@@ -119,7 +119,7 @@ Panel {
                 foreground: root.fg
                 onClicked: {
                   root.close();
-                  root.bar.shell.summon("io.github.rolfkoenders.keeply", "{}");
+                  root.bar.shell.summon("io.github.rolfkoenders.keeply-bookmarks", "{}");
                 }
               }
             }
