@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 Panel {
   id: root
@@ -10,7 +11,7 @@ Panel {
   ipcTarget: "io.github.rolfkoenders.keeply"
 
   readonly property string icon: String.fromCodePoint(0xF02E)
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
   readonly property string family: bar ? bar.fontFamily : Style.font.family
 
   // A binding, not Component.onCompleted: `bar` is still null when this
@@ -147,7 +148,7 @@ Panel {
             text: "Sign in to search and browse your bookmarks."
             font.family: root.family
             font.pixelSize: Style.font.caption
-            color: Color.muted
+            color: Commons.Color.muted
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             width: parent.width
@@ -170,7 +171,7 @@ Panel {
             text: root.service ? root.service.errorMessage : ""
             font.family: root.family
             font.pixelSize: Style.font.caption
-            color: Color.urgent
+            color: Commons.Color.urgent
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             width: parent.width
@@ -230,7 +231,7 @@ Panel {
             text: "Loading..."
             font.family: root.family
             font.pixelSize: Style.font.caption
-            color: Color.muted
+            color: Commons.Color.muted
             textFormat: Text.PlainText
           }
 
@@ -239,7 +240,7 @@ Panel {
             text: root.service ? root.service.errorMessage : ""
             font.family: root.family
             font.pixelSize: Style.font.caption
-            color: Color.urgent
+            color: Commons.Color.urgent
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             width: parent.width
@@ -251,7 +252,7 @@ Panel {
             font.family: root.family
             font.pixelSize: Style.font.caption
             font.bold: true
-            color: Color.muted
+            color: Commons.Color.muted
             textFormat: Text.PlainText
           }
 
@@ -294,7 +295,7 @@ Panel {
             text: "No bookmarks found"
             font.family: root.family
             font.pixelSize: Style.font.caption
-            color: Color.muted
+            color: Commons.Color.muted
             textFormat: Text.PlainText
           }
         }
