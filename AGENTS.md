@@ -55,10 +55,10 @@ Auth header: `Authorization: ApiKey <token>`
 
 ## Coding Conventions
 
-- Use `Style` and `Color` tokens, never hardcoded colors
+- Use `Style` and `Commons.Color` tokens, never hardcoded colors. `Color` must be qualified (`import qs.Commons as Commons`): Qt 6.12 has its own `Color` type that shadows it
 - Every `Text` must set `textFormat: Text.PlainText` and an explicit `font.family`
 - Icons are Nerd Font codepoints: `String.fromCodePoint(0xF02E)` (bookmark icon)
-- Derive foreground/font from the bar: `bar ? bar.foreground : Color.foreground`
+- Derive foreground/font from the bar: `bar ? bar.foreground : Commons.Color.foreground`
 - JS modules use `.pragma library` for pure functions
 - Python helper uses only stdlib (no pip dependencies)
 

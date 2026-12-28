@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 CursorSurface {
   id: root
@@ -16,7 +17,7 @@ CursorSurface {
   signal openRequested(string url)
   signal cursorRequested()
 
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
   readonly property string family: bar ? bar.fontFamily : Style.font.family
 
   implicitHeight: row.implicitHeight + Style.space(16)
@@ -52,7 +53,7 @@ CursorSurface {
       width: 24
       height: 24
       radius: 4
-      color: Color.muted
+      color: Commons.Color.muted
       anchors.verticalCenter: parent.verticalCenter
 
       Text {
@@ -88,7 +89,7 @@ CursorSurface {
           text: root.bookmarkDomain
           font.family: root.family
           font.pixelSize: Style.font.caption
-          color: Color.muted
+          color: Commons.Color.muted
           textFormat: Text.PlainText
         }
 
@@ -97,7 +98,7 @@ CursorSurface {
           text: "| " + root.bookmarkFolderName
           font.family: root.family
           font.pixelSize: Style.font.caption
-          color: Color.muted
+          color: Commons.Color.muted
           textFormat: Text.PlainText
         }
 
@@ -106,7 +107,7 @@ CursorSurface {
           text: "| " + displayTags()
           font.family: root.family
           font.pixelSize: Style.font.caption
-          color: Color.accent
+          color: Commons.Color.accent
           textFormat: Text.PlainText
         }
       }

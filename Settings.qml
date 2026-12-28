@@ -3,6 +3,7 @@ import Quickshell.Wayland
 import QtQuick
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 // Overlay-kind plugins must host their own layer-shell window — the shell's
 // panel loader just parents this Item into the object tree, it doesn't wrap
@@ -49,7 +50,7 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: Color.menu.scrim
+      color: Commons.Color.menu.scrim
     }
 
     MouseArea {
@@ -69,8 +70,8 @@ Item {
       anchors.centerIn: parent
       width: Math.min(400, parent.width - Style.space(32))
       implicitHeight: card.implicitHeight + contentTopInset + contentBottomInset
-      color: Color.popups.background
-      borderSpec: Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
+      color: Commons.Color.popups.background
+      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
       radius: Style.cornerRadius
       padding: Style.space(24)
 
@@ -95,7 +96,7 @@ Item {
           font.family: Style.font.family
           font.pixelSize: Style.font.heading
           font.bold: true
-          color: Color.foreground
+          color: Commons.Color.foreground
           textFormat: Text.PlainText
           width: parent.width
           horizontalAlignment: Text.AlignHCenter
@@ -111,7 +112,7 @@ Item {
             text: "Connect your Keeply account to search and browse bookmarks from the menu bar."
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: Color.muted
+            color: Commons.Color.muted
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             width: parent.width
@@ -132,7 +133,7 @@ Item {
             text: root.service ? root.service.errorMessage : ""
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
-            color: Color.urgent
+            color: Commons.Color.urgent
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             width: parent.width
@@ -150,7 +151,7 @@ Item {
             text: "Connected as"
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
-            color: Color.muted
+            color: Commons.Color.muted
             textFormat: Text.PlainText
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
@@ -160,7 +161,7 @@ Item {
             text: root.service ? root.service.user : ""
             font.family: Style.font.family
             font.pixelSize: Style.font.body
-            color: Color.foreground
+            color: Commons.Color.foreground
             textFormat: Text.PlainText
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
