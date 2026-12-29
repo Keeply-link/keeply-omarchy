@@ -43,6 +43,12 @@ keeply-omarchy/
 9. Service stores token via CredentialManager (secret-tool)
 10. Service verifies token via `GET /users/me`
 
+## Deadlines and sign-out
+
+- Both Python helpers end themselves: a socket timeout only bounds one read, so a watchdog thread bounds the whole request or token exchange. `ApiBridge.qml` and `AuthBridge.qml` each have a longer `Timer` that kills a helper that outlives that
+- The OAuth callback server handles each connection in its own thread, so a stalled one can't hold up the real callback
+- Sign-out only counts once a `secret-tool lookup` confirms the credential is gone. If it isn't, the plugin stays signed in and shows an error
+
 ## API Endpoints
 
 Base URL: `https://api.keeply.tools`

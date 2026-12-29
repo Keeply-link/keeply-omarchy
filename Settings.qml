@@ -176,6 +176,18 @@ Item {
               if (root.service) root.service.logout();
             }
           }
+
+          Text {
+            visible: root.service && root.service.errorMessage.length > 0
+            text: root.service ? root.service.errorMessage : ""
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+            color: Commons.Color.urgent
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+          }
         }
       }
     }

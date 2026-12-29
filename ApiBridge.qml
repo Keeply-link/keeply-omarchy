@@ -13,6 +13,10 @@ QtObject {
   readonly property int maxStdoutBytes: 5 * 1024 * 1024
   readonly property int maxStderrBytes: 65536
 
+  // bin/keeply-api ends itself after about 30 seconds. This is the backstop
+  // for a helper that doesn't, so a request can never leave the UI waiting.
+  property int watchdogInterval: 35000
+
   property Component _processComponent: Component {
     Process {
       id: proc
@@ -21,6 +25,16 @@ QtObject {
       property string stdoutBuf: ""
       property string stderrBuf: ""
       property bool overflowed: false
+      property bool timedOut: false
+
+      property Timer watchdog: Timer {
+        interval: root.watchdogInterval
+        running: proc.running
+        onTriggered: {
+          proc.timedOut = true;
+          proc.signal(9); // SIGKILL: a stuck helper may not act on SIGTERM
+        }
+      }
 
       stdinEnabled: true
 
@@ -75,10 +89,13 @@ QtObject {
         var stdoutBuf = proc.stdoutBuf;
         var stderrBuf = proc.stderrBuf;
         var overflowed = proc.overflowed;
+        var timedOut = proc.timedOut;
         proc.destroy();
         if (!cb) return;
 
-        if (overflowed) {
+        if (timedOut) {
+          cb(null, "Keeply did not answer in time");
+        } else if (overflowed) {
           cb(null, "Response too large");
         } else if (stdoutBuf.trim().length > 0) {
           try {

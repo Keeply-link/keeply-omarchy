@@ -3,9 +3,16 @@
 
 import hashlib
 import base64
+import json
 import os
+import socket
 import socketserver
+import subprocess
+import sys
+import tempfile
 import threading
+import time
+import urllib.parse
 import urllib.error
 import urllib.request
 from importlib.machinery import SourceFileLoader
@@ -77,6 +84,7 @@ def test_oauth_handler_rejects_wrong_path():
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     server_thread.start()
     try:
+        keeply_auth.OAuthHandler.claimed = False
         keeply_auth.OAuthHandler.code = None
         keeply_auth.OAuthHandler.state = None
 
@@ -100,6 +108,7 @@ def test_oauth_handler_captures_code_and_state_on_callback():
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     server_thread.start()
     try:
+        keeply_auth.OAuthHandler.claimed = False
         keeply_auth.OAuthHandler.code = None
         keeply_auth.OAuthHandler.state = None
 
@@ -122,6 +131,7 @@ def test_oauth_handler_escapes_error_description_in_html():
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     server_thread.start()
     try:
+        keeply_auth.OAuthHandler.claimed = False
         keeply_auth.OAuthHandler.error = None
         payload = "<script>alert(1)</script>"
         url = f"http://127.0.0.1:{port}/callback?" + urllib.parse.urlencode(
@@ -151,6 +161,7 @@ def test_oauth_handler_error_description_falls_back_to_error_code():
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     server_thread.start()
     try:
+        keeply_auth.OAuthHandler.claimed = False
         keeply_auth.OAuthHandler.error = None
         url = f"http://127.0.0.1:{port}/callback?" + urllib.parse.urlencode({"error": "access_denied"})
 
@@ -218,6 +229,7 @@ def test_oauth_handler_rejects_callback_missing_state():
     server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     server_thread.start()
     try:
+        keeply_auth.OAuthHandler.claimed = False
         keeply_auth.OAuthHandler.code = None
         keeply_auth.OAuthHandler.state = None
 
@@ -232,6 +244,136 @@ def test_oauth_handler_rejects_callback_missing_state():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+# Runs the real main() in its own process, because a watchdog ends the process.
+# Only the browser, the token URL and the time limits are replaced.
+_RUN_MAIN = """
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+script, url_file, token_url, wait, exchange = sys.argv[1:]
+loader = SourceFileLoader("keeply_auth", script)
+m = module_from_spec(spec_from_loader("keeply_auth", loader))
+loader.exec_module(m)
+m.OAUTH_TOKEN_URL = token_url
+m.TIMEOUT_SECONDS = float(wait)
+m.EXCHANGE_TIMEOUT_SECONDS = float(exchange)
+def browser(args):
+    with open(url_file, "w") as f:
+        f.write(args[1] + "\\n")
+m.subprocess.Popen = browser
+m.main()
+"""
+
+
+class _Flow:
+    def __init__(self, token_url="http://127.0.0.1:1/", wait=10, exchange=10):
+        self._dir = tempfile.TemporaryDirectory()
+        url_file = os.path.join(self._dir.name, "url")
+        self.started = time.monotonic()
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", _RUN_MAIN, _AUTH_SCRIPT, url_file, token_url, str(wait), str(exchange)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        url = ""
+        while not url.endswith("\n"):
+            assert time.monotonic() - self.started < 5, "the helper never opened the browser"
+            time.sleep(0.02)
+            if os.path.exists(url_file):
+                with open(url_file) as f:
+                    url = f.read()
+        params = urllib.parse.parse_qs(urllib.parse.urlparse(url.strip()).query)
+        self.redirect_uri = params["redirect_uri"][0]
+        self.state = params["state"][0]
+        self.port = urllib.parse.urlparse(self.redirect_uri).port
+
+    def callback(self, code="real-code"):
+        query = urllib.parse.urlencode({"code": code, "state": self.state})
+        return urllib.request.urlopen(f"{self.redirect_uri}?{query}", timeout=3).status
+
+    def finish(self):
+        try:
+            out, err = self.proc.communicate(timeout=8)
+        finally:
+            self.proc.kill()
+            self._dir.cleanup()
+        return self.proc.returncode, out, err, time.monotonic() - self.started
+
+
+def _token_server(respond):
+    """A raw one-connection server, so a test controls every byte sent."""
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        conn, _ = listener.accept()
+        with conn:
+            # Headers and body can arrive apart. Closing with part of the
+            # request unread would reset the connection.
+            request = b""
+            while not request.endswith(b"}"):
+                request += conn.recv(65536)
+            try:
+                respond(conn)
+            except OSError:
+                pass  # expected: the helper gives up mid-drip
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener, f"http://127.0.0.1:{listener.getsockname()[1]}/oauth/token"
+
+
+def test_stalled_connections_do_not_block_the_callback():
+    def respond(conn):
+        body = json.dumps({"accessToken": "abc"}).encode()
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+
+    listener, token_url = _token_server(respond)
+    with listener:
+        flow = _Flow(token_url)
+        silent = socket.create_connection(("127.0.0.1", flow.port))
+        partial = socket.create_connection(("127.0.0.1", flow.port))
+        partial.sendall(b"GET /callback?code=")
+        with silent, partial:
+            assert flow.callback() == 200
+            code, out, err, elapsed = flow.finish()
+    assert code == 0, err
+    assert json.loads(out) == {"accessToken": "abc"}
+    assert elapsed < 5, elapsed
+
+
+def test_incomplete_callback_does_not_extend_the_wait():
+    flow = _Flow(wait=1)
+    with socket.create_connection(("127.0.0.1", flow.port)) as partial:
+        partial.sendall(b"GET /callback?code=")
+        code, out, err, elapsed = flow.finish()
+    assert code == 1
+    assert out == ""
+    assert err.strip() == "Timeout waiting for authorization"
+    assert elapsed < 4, elapsed
+
+
+def test_drip_fed_token_exchange_hits_the_deadline():
+    def respond(conn):
+        conn.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+        for _ in range(40):
+            conn.sendall(b"x")
+            time.sleep(0.2)
+
+    listener, token_url = _token_server(respond)
+    with listener:
+        flow = _Flow(token_url, exchange=1)
+        assert flow.callback() == 200
+        code, out, err, elapsed = flow.finish()
+    assert code == 1
+    assert out == ""
+    assert err.strip() == "Keeply did not answer in time"
+    assert elapsed < 5, elapsed
+
+
+def test_only_the_first_callback_counts():
+    keeply_auth.OAuthHandler.claimed = False
+    assert keeply_auth.OAuthHandler.claim() is True
+    assert keeply_auth.OAuthHandler.claim() is False
 
 
 if __name__ == "__main__":
@@ -250,4 +392,8 @@ if __name__ == "__main__":
     test_read_capped_rejects_one_byte_over_the_limit()
     test_read_capped_rejects_body_larger_than_a_single_chunk()
     test_oauth_handler_rejects_callback_missing_state()
+    test_stalled_connections_do_not_block_the_callback()
+    test_incomplete_callback_does_not_extend_the_wait()
+    test_drip_fed_token_exchange_hits_the_deadline()
+    test_only_the_first_callback_counts()
     print("All tests passed!")

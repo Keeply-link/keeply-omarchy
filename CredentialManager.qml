@@ -15,6 +15,7 @@ QtObject {
 
   signal tokenLoaded(string token)
   signal tokenCleared()
+  signal clearFailed(string message)
   signal error(string message)
 
   function lookup() {
@@ -30,7 +31,12 @@ QtObject {
     storeProcess.running = true;
   }
 
+  // Reports tokenCleared() only once the keyring confirms the credential is
+  // gone. The exit code of `secret-tool clear` can't tell: it is 1 without a
+  // message both when there was nothing to remove and when a match was left in
+  // place (a locked keyring). So a lookup afterwards decides.
   function clear() {
+    if (clearProcess.running || verifyClearedProcess.running) return;
     clearProcess.command = ["secret-tool", "clear", "application", root.schema];
     clearProcess.running = true;
   }
@@ -91,10 +97,42 @@ QtObject {
   }
 
   property Process clearProcess: Process {
+    id: clearProcess
     onRunningChanged: {
-      if (!running) {
+      if (running) return;
+      verifyClearedProcess.exitCode = -1;
+      verifyClearedProcess.sawOutput = false;
+      verifyClearedProcess.command = ["secret-tool", "lookup", "application", root.schema];
+      verifyClearedProcess.running = true;
+    }
+  }
+
+  property Process verifyClearedProcess: Process {
+    id: verifyClearedProcess
+    property int exitCode: -1 // stays -1 when secret-tool could not start
+    property bool sawOutput: false
+
+    // Only whether there is output matters, so none of it is kept. On stdout
+    // it is the credential, on stderr the reason the keyring can't be read.
+    stdout: SplitParser {
+      splitMarker: ""
+      onRead: function(value) { if (value.length > 0) verifyClearedProcess.sawOutput = true; }
+    }
+    stderr: SplitParser {
+      splitMarker: ""
+      onRead: function(value) { if (value.length > 0) verifyClearedProcess.sawOutput = true; }
+    }
+    onExited: function(exitCode, exitStatus) {
+      verifyClearedProcess.exitCode = exitCode;
+    }
+    onRunningChanged: {
+      if (running) return;
+      // "No such credential" is exit code 1 without any output.
+      if (verifyClearedProcess.exitCode === 1 && !verifyClearedProcess.sawOutput) {
         root.token = "";
         root.tokenCleared();
+      } else {
+        root.clearFailed("Could not remove your sign-in from the keyring. Unlock it and try again.");
       }
     }
   }

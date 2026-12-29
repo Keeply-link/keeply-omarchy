@@ -11,7 +11,9 @@ import http.server
 import io
 import json
 import os
+import socket
 import socketserver
+import subprocess
 import sys
 import threading
 import time
@@ -319,6 +321,49 @@ def test_end_to_end_non_json_response_is_reported():
         assert stdout == ""
 
 
+def test_drip_fed_headers_hit_the_deadline():
+    # The socket is never idle for long and the headers never finish, so
+    # neither the socket timeout nor read_capped() can end this. Runs in its
+    # own process, because the watchdog ends the process.
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def drip():
+        conn, _ = listener.accept()
+        with conn:
+            try:
+                conn.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+                for _ in range(40):
+                    conn.sendall(b"x")
+                    time.sleep(0.2)
+            except OSError:
+                pass  # expected: the helper gives up mid-drip
+
+    threading.Thread(target=drip, daemon=True).start()
+    run_main = """
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+loader = SourceFileLoader("keeply_api", sys.argv[1])
+m = module_from_spec(spec_from_loader("keeply_api", loader))
+loader.exec_module(m)
+m.API_BASE = sys.argv[2]
+m.TOTAL_TIMEOUT_SECONDS = 1
+m.main()
+"""
+    with listener:
+        start = time.monotonic()
+        result = subprocess.run(
+            [sys.executable, "-c", run_main, _API_SCRIPT, f"http://127.0.0.1:{listener.getsockname()[1]}"],
+            input=json.dumps({"method": "GET", "path": "/x", "token": "tok"}) + "\n",
+            capture_output=True, text=True, timeout=15,
+        )
+        elapsed = time.monotonic() - start
+    assert result.returncode == 4
+    assert "time limit" in result.stderr
+    assert result.stdout == ""
+    assert elapsed < 3, elapsed
+
+
 if __name__ == "__main__":
     test_read_capped_returns_full_body_under_limit()
     test_read_capped_allows_exactly_the_limit()
@@ -337,4 +382,5 @@ if __name__ == "__main__":
     test_end_to_end_invalid_request_line()
     test_end_to_end_post_body_is_forwarded()
     test_end_to_end_non_json_response_is_reported()
+    test_drip_fed_headers_hit_the_deadline()
     print("All tests passed!")
