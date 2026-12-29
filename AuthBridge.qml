@@ -10,6 +10,12 @@ QtObject {
   property string stdoutBuffer: ""
   property string stderrBuffer: ""
   property bool outputOverflowed: false
+  property bool timedOut: false
+
+  // bin/keeply-auth gives up by itself after 300 seconds of waiting for the
+  // browser plus 30 for the token exchange. This is the backstop for a helper
+  // that doesn't, so signing in can never leave the UI waiting.
+  property int watchdogInterval: 345000
 
   // A token-exchange result or error message is at most a few hundred
   // bytes; this bounds what the shared shell process will hold onto
@@ -27,6 +33,7 @@ QtObject {
     stdoutBuffer = "";
     stderrBuffer = "";
     outputOverflowed = false;
+    timedOut = false;
 
     try {
       var scriptPath = String(Qt.resolvedUrl("bin/keeply-auth"));
@@ -71,7 +78,17 @@ QtObject {
     root.stderrBuffer = next;
   }
 
+  property Timer watchdog: Timer {
+    interval: root.watchdogInterval
+    running: authProcess.running
+    onTriggered: {
+      root.timedOut = true;
+      authProcess.signal(9); // SIGKILL: a stuck helper may not act on SIGTERM
+    }
+  }
+
   property Process authProcess: Process {
+    id: authProcess
     stdout: SplitParser {
       // An empty splitMarker delivers whatever a single OS read returns,
       // instead of the default "\n" behavior of buffering an entire line
@@ -94,7 +111,10 @@ QtObject {
       if (!running) {
         root.running = false;
 
-        if (root.outputOverflowed) {
+        if (root.timedOut) {
+          root.error = "Signing in took too long";
+          root.failed(root.error);
+        } else if (root.outputOverflowed) {
           root.error = "Auth helper produced unexpectedly large output";
           root.failed(root.error);
         } else if (root.stdoutBuffer.trim().length > 0) {

@@ -29,6 +29,9 @@ jobs:
       - name: Pure JS modules (result shaping)
         run: node tests/test_model.js
 
+      - name: Bridges and sign-out (real Quickshell engine, skipped when not on the runner)
+        run: python3 tests/test_qml_bridges.py
+
       - name: QML style (Color must be qualified)
         run: python3 tests/test_qml_style.py
 

@@ -15,6 +15,7 @@ import base64
 import html
 import http.server
 import json
+import os
 import secrets
 import socket
 import socketserver
@@ -29,6 +30,12 @@ OAUTH_TOKEN_URL = "https://api.keeply.tools/oauth/token"
 CLIENT_ID = "omarchy"
 REDIRECT_HOST = "127.0.0.1"
 TIMEOUT_SECONDS = 300
+# How long one connection to the callback server may sit silent.
+CALLBACK_SOCKET_TIMEOUT_SECONDS = 10
+# The token exchange as a whole. The socket timeout only bounds one read or
+# connect, so on its own a server that keeps sending a little never trips it.
+EXCHANGE_TIMEOUT_SECONDS = 30
+EXCHANGE_SOCKET_TIMEOUT_SECONDS = 10
 # A token-exchange response is a small JSON object; 1 MiB is generous
 # headroom while still bounding what a faulty or compromised endpoint
 # can force this process to hold in memory.
@@ -53,6 +60,20 @@ def read_capped(resp, max_bytes):
             raise ValueError(f"Response exceeded {max_bytes} byte limit")
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def start_watchdog(seconds, message):
+    """End this process after `seconds`, whatever the main thread is stuck in."""
+
+    def expire():
+        sys.stderr.write(message + "\n")
+        sys.stderr.flush()
+        os._exit(1)
+
+    watchdog = threading.Timer(seconds, expire)
+    watchdog.daemon = True
+    watchdog.start()
+    return watchdog
 
 
 def generate_pkce_pair():
@@ -97,17 +118,44 @@ def exchange_code(code, code_verifier, hostname=None):
         method="POST",
     )
 
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=EXCHANGE_SOCKET_TIMEOUT_SECONDS) as resp:
         return json.loads(read_capped(resp, MAX_RESPONSE_BYTES).decode("utf-8"))
+
+
+class CallbackServer(socketserver.ThreadingTCPServer):
+    """One thread per connection, so a stalled one can't hold up the callback.
+
+    Browsers open spare connections without sending anything on them, and any
+    local process can connect. The threads are daemons: whatever is still open
+    when the flow ends goes away with the process.
+    """
+
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass  # a dropped connection is not an error to show the user
 
 
 class OAuthHandler(http.server.BaseHTTPRequestHandler):
     """HTTP handler that captures the OAuth callback."""
 
+    timeout = CALLBACK_SOCKET_TIMEOUT_SECONDS
+
     code = None
     state = None
     error = None
     done_event = None
+    # Connections are handled in parallel; only the first callback counts.
+    claimed = False
+    claim_lock = threading.Lock()
+
+    @classmethod
+    def claim(cls):
+        with cls.claim_lock:
+            if cls.claimed:
+                return False
+            cls.claimed = True
+            return True
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -121,7 +169,27 @@ class OAuthHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
 
-        if "code" in params and "state" in params:
+        is_success = "code" in params and "state" in params
+        if not is_success and "error" not in params:
+            self.send_response(400)
+            self.end_headers()
+            return
+
+        if not OAuthHandler.claim():
+            self.send_response(409)
+            self.end_headers()
+            return
+
+        # The browser may be gone before the page is written. The flow has its
+        # answer by then, so it goes on either way.
+        try:
+            self.answer_callback(params, is_success)
+        finally:
+            if OAuthHandler.done_event:
+                OAuthHandler.done_event.set()
+
+    def answer_callback(self, params, is_success):
+        if is_success:
             OAuthHandler.code = params["code"][0]
             OAuthHandler.state = params["state"][0]
             self.send_response(200)
@@ -133,7 +201,7 @@ class OAuthHandler(http.server.BaseHTTPRequestHandler):
                 b"<script>setTimeout(function(){window.close()},2000);</script>"
                 b"</body></html>"
             )
-        elif "error" in params:
+        else:
             error_code = params["error"][0]
             OAuthHandler.error = params.get("error_description", [error_code])[0]
             self.send_response(400)
@@ -144,13 +212,6 @@ class OAuthHandler(http.server.BaseHTTPRequestHandler):
             # into HTML unescaped, or a crafted link becomes reflected XSS
             # against this local callback page.
             self.wfile.write(f"<h2>Error: {html.escape(OAuthHandler.error)}</h2>".encode())
-        else:
-            self.send_response(400)
-            self.end_headers()
-            return
-
-        if OAuthHandler.done_event:
-            OAuthHandler.done_event.set()
 
     def log_message(self, format, *args):
         pass  # Suppress HTTP server logs
@@ -161,7 +222,9 @@ def main():
     state = secrets.token_urlsafe(16)
 
     # Find a free port
-    with socketserver.TCPServer((REDIRECT_HOST, 0), OAuthHandler) as httpd:
+    with CallbackServer((REDIRECT_HOST, 0), OAuthHandler) as httpd:
+        OAuthHandler.done_event = threading.Event()
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
         port = httpd.server_address[1]
         redirect_uri = f"http://{REDIRECT_HOST}:{port}/callback"
 
@@ -187,22 +250,11 @@ def main():
                 print("Could not open browser", file=sys.stderr)
                 sys.exit(1)
 
-        # Set up timeout and wait for callback
-        OAuthHandler.done_event = threading.Event()
-
-        def timeout_handler():
-            OAuthHandler.done_event.wait(timeout=TIMEOUT_SECONDS)
-            if not OAuthHandler.done_event.is_set():
-                OAuthHandler.error = "Timeout waiting for authorization"
-                OAuthHandler.done_event.set()
-
-        timer = threading.Thread(target=timeout_handler, daemon=True)
-        timer.start()
-
-        # Serve until callback or timeout
-        httpd.timeout = 1
-        while not OAuthHandler.done_event.is_set():
-            httpd.handle_request()
+        # The wait itself has the deadline, so no connection can extend it.
+        # Claiming on timeout keeps a late callback from changing the result.
+        if not OAuthHandler.done_event.wait(timeout=TIMEOUT_SECONDS) and OAuthHandler.claim():
+            OAuthHandler.error = "Timeout waiting for authorization"
+        httpd.shutdown()
 
     # Handle result
     if OAuthHandler.error:
@@ -224,12 +276,15 @@ def main():
         hostname = None
 
     # Exchange code for token
+    watchdog = start_watchdog(EXCHANGE_TIMEOUT_SECONDS, "Keeply did not answer in time")
     try:
         result = exchange_code(OAuthHandler.code, code_verifier, hostname)
         print(json.dumps(result))
     except Exception as e:
         print(str(e), file=sys.stderr)
         sys.exit(1)
+    finally:
+        watchdog.cancel()
 
 
 if __name__ == "__main__":

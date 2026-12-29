@@ -29,6 +29,11 @@ QtObject {
       root.recentBookmarks = [];
       root.currentResults = [];
     }
+    // The credential may still be there and would be loaded on the next
+    // startup, so don't show this as signed out.
+    onClearFailed: function(message) {
+      root.errorMessage = message;
+    }
   }
 
   // API bridge — runs each request in a short-lived helper process
@@ -61,6 +66,7 @@ QtObject {
   }
 
   function logout() {
+    root.errorMessage = "";
     credManager.clear();
   }
 
