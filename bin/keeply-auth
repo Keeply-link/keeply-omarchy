@@ -24,14 +24,17 @@ import sys
 import urllib.parse
 import urllib.request
 import threading
+import time
 
 OAUTH_AUTHORIZE_URL = "https://app.keeply.tools/oauth/authorize"
 OAUTH_TOKEN_URL = "https://api.keeply.tools/oauth/token"
 CLIENT_ID = "omarchy"
 REDIRECT_HOST = "127.0.0.1"
 TIMEOUT_SECONDS = 300
-# How long one connection to the callback server may sit silent.
-CALLBACK_SOCKET_TIMEOUT_SECONDS = 10
+# How long one connection to the callback server may take in total, and how many
+# may be open at once. A browser needs a few, for a moment.
+CALLBACK_CONNECTION_SECONDS = 10
+MAX_CALLBACK_CONNECTIONS = 16
 # The token exchange as a whole. The socket timeout only bounds one read or
 # connect, so on its own a server that keeps sending a little never trips it.
 EXCHANGE_TIMEOUT_SECONDS = 30
@@ -126,11 +129,45 @@ class CallbackServer(socketserver.ThreadingTCPServer):
     """One thread per connection, so a stalled one can't hold up the callback.
 
     Browsers open spare connections without sending anything on them, and any
-    local process can connect. The threads are daemons: whatever is still open
-    when the flow ends goes away with the process.
+    local process can connect. So the number of connections is capped, and each
+    has a deadline, or slow ones could keep every slot taken. The threads are
+    daemons: whatever is still open when the flow ends goes away with the process.
     """
 
     daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self.deadlines = {}  # open connection -> when it has to be done
+        self.deadlines_lock = threading.Lock()
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        with self.deadlines_lock:
+            has_room = len(self.deadlines) < MAX_CALLBACK_CONNECTIONS
+            if has_room:
+                self.deadlines[request] = time.monotonic() + CALLBACK_CONNECTION_SECONDS
+        if has_room:
+            super().process_request(request, client_address)
+        else:
+            self.shutdown_request(request)
+
+    def service_actions(self):
+        """Called by serve_forever() about twice a second, and after each connection."""
+        now = time.monotonic()
+        with self.deadlines_lock:
+            for request, deadline in self.deadlines.items():
+                if now >= deadline:
+                    try:
+                        # Ends the handler's read; its thread then cleans up.
+                        request.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass  # the other side already hung up
+
+    def shutdown_request(self, request):
+        # Every connection ends here, also when its thread could not start.
+        with self.deadlines_lock:
+            self.deadlines.pop(request, None)
+        super().shutdown_request(request)
 
     def handle_error(self, request, client_address):
         pass  # a dropped connection is not an error to show the user
@@ -138,8 +175,6 @@ class CallbackServer(socketserver.ThreadingTCPServer):
 
 class OAuthHandler(http.server.BaseHTTPRequestHandler):
     """HTTP handler that captures the OAuth callback."""
-
-    timeout = CALLBACK_SOCKET_TIMEOUT_SECONDS
 
     code = None
     state = None

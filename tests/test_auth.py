@@ -370,6 +370,81 @@ def test_drip_fed_token_exchange_hits_the_deadline():
     assert elapsed < 5, elapsed
 
 
+def _is_closed(conn):
+    conn.settimeout(3)
+    try:
+        return conn.recv(1) == b""
+    except ConnectionResetError:
+        return True
+
+
+def _handler_threads():
+    # By name, because helper threads of other tests may still be winding down.
+    return sum("process_request_thread" in t.name for t in threading.enumerate())
+
+
+def _callback_server():
+    keeply_auth.OAuthHandler.claimed = False
+    httpd = keeply_auth.CallbackServer(("127.0.0.1", 0), keeply_auth.OAuthHandler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, httpd.server_address[1]
+
+
+def test_excess_connections_are_closed_without_a_thread():
+    limit = keeply_auth.MAX_CALLBACK_CONNECTIONS
+    httpd, port = _callback_server()
+    conns = []
+    try:
+        # Accepted in order, so the first ones take every slot.
+        conns = [socket.create_connection(("127.0.0.1", port)) for _ in range(limit + 20)]
+        assert all(_is_closed(c) for c in conns[limit:])
+        assert _handler_threads() == limit
+
+        # A slot that comes free is usable again.
+        conns[0].close()
+        until = time.monotonic() + 3
+        while _handler_threads() == limit:
+            assert time.monotonic() < until, "the slot never came free"
+            time.sleep(0.02)
+        url = f"http://127.0.0.1:{port}/callback?code=c&state=s"
+        assert urllib.request.urlopen(url, timeout=3).status == 200
+    finally:
+        for c in conns:
+            c.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_drip_fed_connections_cannot_keep_every_slot():
+    normal = keeply_auth.CALLBACK_CONNECTION_SECONDS
+    keeply_auth.CALLBACK_CONNECTION_SECONDS = 1
+    httpd, port = _callback_server()
+    conns = []
+    try:
+        conns = [
+            socket.create_connection(("127.0.0.1", port))
+            for _ in range(keeply_auth.MAX_CALLBACK_CONNECTIONS)
+        ]
+        started = time.monotonic()
+        open_conns = list(conns)
+        while open_conns:
+            assert time.monotonic() - started < 4, "slow connections were kept open"
+            for c in list(open_conns):
+                try:
+                    c.sendall(b"G")
+                except OSError:
+                    open_conns.remove(c)
+            time.sleep(0.1)
+        url = f"http://127.0.0.1:{port}/callback?code=c&state=s"
+        assert urllib.request.urlopen(url, timeout=3).status == 200
+    finally:
+        keeply_auth.CALLBACK_CONNECTION_SECONDS = normal
+        for c in conns:
+            c.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_only_the_first_callback_counts():
     keeply_auth.OAuthHandler.claimed = False
     assert keeply_auth.OAuthHandler.claim() is True
@@ -395,5 +470,7 @@ if __name__ == "__main__":
     test_stalled_connections_do_not_block_the_callback()
     test_incomplete_callback_does_not_extend_the_wait()
     test_drip_fed_token_exchange_hits_the_deadline()
+    test_excess_connections_are_closed_without_a_thread()
+    test_drip_fed_connections_cannot_keep_every_slot()
     test_only_the_first_callback_counts()
     print("All tests passed!")
